@@ -429,7 +429,6 @@ def cmd_devices(_):
 def cmd_ip(args):
     """Descobre a que dominio(s) um IP de destino corresponde, pelas respostas de DNS ja registradas."""
     con = connect()
-    like = f"%{args.address}%"
     rows = con.execute(
         """SELECT domain, app, category, COUNT(*), MIN(ts), MAX(ts), GROUP_CONCAT(DISTINCT device)
            FROM v_queries WHERE (',' || answer_ips || ',') LIKE ? GROUP BY domain ORDER BY 4 DESC LIMIT 20""",
