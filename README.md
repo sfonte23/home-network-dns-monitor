@@ -107,6 +107,12 @@ python demo.py        # gera dados FICTÍCIOS e o dashboard.html
 
 O `demo.py` se recusa a sobrescrever um `dnslog.db` existente, a não ser com `--force`.
 
+Testes (sem dependências) e o que o CI roda em Ubuntu e Windows:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
 ## Privacidade e uso responsável
 
 Estes dados mostram a **rotina de cada pessoa da casa**. Use só na **sua própria rede**, **avise quem mora com você** que o registro existe e mantenha o banco e o dashboard apenas no seu computador (eles estão no `.gitignore` por isso). Este projeto não contorna o DNS privado dos aparelhos nem desvia o tráfego deles (sem ARP spoofing, sem interceptação de HTTPS). Apague os dados quando o estudo terminar.
