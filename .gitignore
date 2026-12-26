@@ -1,0 +1,14 @@
+# Dados da sua rede: NUNCA versionar (mostram o que cada pessoa da casa acessa)
+dnslog.db
+dnslog.db-*
+dashboard.html
+*.log
+adguard-admin-password.txt
+
+# Binario e dados do AdGuard Home, e arquivos baixados
+adguard/
+adguard-download/
+oui.json
+
+__pycache__/
+*.pyc
