@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor da Rede</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#14181f;--mute:#5d6675;--line:#e3e6eb;--acc:#0a8f7e;--acc2:#e6f5f2;--warn:#c2410c;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1318;--card:#171c23;--ink:#e8ecf2;--mute:#97a1b2;--line:#262d37;--acc:#3ccfb8;--acc2:#143029;--warn:#fb923c;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:0 16px}
+.wrap{max-width:1180px;margin:0 auto;padding-block:20px 48px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;margin-bottom:16px}
+h1{font-size:20px;margin:0}
+.sub{color:var(--mute);font-size:12px}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+select,label.chk{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit}
+label.chk{display:flex;gap:6px;align-items:center;cursor:pointer}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--mute);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;margin-bottom:12px}
+h2{font-size:13px;margin:0 0 10px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.bars .row{display:grid;grid-template-columns:minmax(80px,170px) 1fr 52px;gap:8px;align-items:center;margin:4px 0;font-size:13px}
+.bars .lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bars .lbl small{color:var(--mute)}
+.track{background:var(--acc2);border-radius:4px;height:14px;overflow:hidden}
+.fill{background:var(--acc);height:100%;border-radius:4px}
+.num{text-align:right;font-variant-numeric:tabular-nums;color:var(--mute)}
+.hours{display:flex;gap:3px;align-items:end;height:130px}
+.hours div{flex:1;background:var(--acc);border-radius:3px 3px 0 0;min-height:1px;position:relative}
+.hlab{display:flex;gap:3px;color:var(--mute);font-size:10px}.hlab span{flex:1;text-align:center}
+.heat{display:grid;grid-template-columns:34px repeat(24,1fr);gap:2px;font-size:10px;color:var(--mute)}
+.heat .c{height:18px;border-radius:3px;background:var(--acc)}
+.heat .d{display:flex;align-items:center}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:600;font-size:12px}
+td.m{color:var(--mute);max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.tag{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;background:var(--acc2);color:var(--acc)}
+.tag.bl{background:transparent;color:var(--warn);border:1px solid var(--warn)}
+.note{color:var(--mute);font-size:12px;margin-top:8px}
+.empty{color:var(--mute);padding:8px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><h1>Monitor da Rede</h1><div class="sub">Consultas DNS da rede local · gerado em __GENERATED__ · dados só neste computador</div></div>
+  <div class="filters">
+    <select id="fDev"></select>
+    <select id="fPer"><option value="1">Últimas 24h</option><option value="7" selected>7 dias</option><option value="30">30 dias</option><option value="0">Tudo</option></select>
+    <label class="chk"><input type="checkbox" id="fHum" checked> só acesso humano</label>
+    <label class="chk"><input type="checkbox" id="fBlk"> incluir bloqueados</label>
+  </div>
+</header>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="grid">
+  <div class="card"><h2>Consultas por hora do dia</h2><div class="hours" id="hours"></div><div class="hlab" id="hlab"></div></div>
+  <div class="card"><h2>Dia da semana × hora</h2><div class="heat" id="heat"></div></div>
+</div>
+
+<div class="grid">
+  <div class="card bars"><h2>Apps / sites mais acessados</h2><div id="apps"></div></div>
+  <div class="card bars"><h2>Categorias</h2><div id="cats"></div></div>
+</div>
+
+<div class="card" style="margin-bottom:12px"><h2>Alertas — sinais para investigar</h2><div id="alerts"></div>
+<div class="note">Baseados só em DNS (últimos 7 dias). São indícios, não prova de problema: serviços legítimos também geram esses padrões. Ausência de alerta não garante que está tudo certo, pois aparelhos com DNS privado ou conexão direta por IP não são vistos.</div></div>
+
+<div class="card" style="margin-bottom:12px"><h2>Aparelhos na rede (inclui os com DNS privado)</h2><div class="tablewrap" id="hosts"></div>
+<div class="note">Presença detectada por varredura a cada 15 min (IP + MAC). "MAC aleatório" = o aparelho usa endereço privado nesta rede, então o fabricante não aparece. "DNS" = consultas que o AdGuard recebeu dele; 0 indica DNS privado/fixo, então o que ele acessa não é visível.</div></div>
+
+<div class="grid">
+  <div class="card"><h2>Dispositivos</h2><div class="tablewrap" id="devs"></div></div>
+  <div class="card"><h2>Domínios mais consultados</h2><div class="tablewrap" id="doms"></div></div>
+</div>
+
+<div class="card"><h2>Últimas consultas (endereços de destino)</h2><div class="tablewrap" id="recent"></div>
+<div class="note">O DNS mostra o domínio e o IP de destino, não o caminho da página nem o conteúdo (HTTPS é criptografado). Aparelhos com DNS privado ligado não aparecem aqui.</div></div>
+</div>
+
+<script>
+const D = __DATA__;
+// colunas: 0 ts, 1 dispositivo, 2 ip, 3 dominio, 4 app, 5 categoria, 6 automatico, 7 bloqueado, 8 tipo, 9 ms, 10 ips, 11 cname, 12 motivo
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString('pt-BR');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const devs = [...new Set(D.map(r => r[1]))].sort();
+$('fDev').innerHTML = '<option value="">Todos os dispositivos</option>' + devs.map(d => `<option>${esc(d)}</option>`).join('');
+['fDev','fPer','fHum','fBlk'].forEach(i => $(i).addEventListener('change', render));
+
+function count(rows, idx, limit) {
+  const m = new Map();
+  rows.forEach(r => m.set(r[idx], (m.get(r[idx]) || 0) + 1));
+  return [...m].sort((a, b) => b[1] - a[1]).slice(0, limit);
+}
+function bars(el, list, sub) {
+  if (!list.length) { $(el).innerHTML = '<div class="empty">Sem dados no período.</div>'; return; }
+  const max = list[0][1];
+  $(el).innerHTML = list.map(([k, n]) =>
+    `<div class="row"><div class="lbl" title="${esc(k)}">${esc(k)}${sub && sub[k] ? ` <small>${esc(sub[k])}</small>` : ''}</div>
+     <div class="track"><div class="fill" style="width:${(100 * n / max).toFixed(1)}%"></div></div><div class="num">${fmt(n)}</div></div>`).join('');
+}
+
+function render() {
+  const dev = $('fDev').value, per = +$('fPer').value, hum = $('fHum').checked, blk = $('fBlk').checked;
+  const since = per ? Date.now() - per * 864e5 : 0;
+  const rows = D.filter(r => r[0] >= since && r[8] === 'A' && (!dev || r[1] === dev)
+                           && (blk || !r[7]) && (!hum || !r[6]));
+
+  // KPIs
+  const blocked = D.filter(r => r[0] >= since && r[8] === 'A' && (!dev || r[1] === dev) && r[7]).length;
+  const allN = rows.length + (blk ? 0 : blocked);
+  const ms = rows.length ? rows.reduce((s, r) => s + r[9], 0) / rows.length : 0;
+  const last = rows.length ? new Date(rows[rows.length - 1][0]).toLocaleString('pt-BR') : '-';
+  $('kpis').innerHTML = [
+    [fmt(rows.length), 'consultas'], [fmt(new Set(rows.map(r => r[3])).size), 'domínios diferentes'],
+    [fmt(new Set(rows.map(r => r[1])).size), 'dispositivos'],
+    [allN ? (100 * blocked / allN).toFixed(1) + '%' : '0%', 'bloqueadas (anúncios/rastreadores)'],
+    [ms.toFixed(0) + ' ms', 'tempo médio de resposta'], [last, 'última consulta']
+  ].map(([v, l]) => `<div class="card kpi"><b style="${v.length > 12 ? 'font-size:15px' : ''}">${v}</b><span>${l}</span></div>`).join('');
+
+  // horas
+  const h = Array(24).fill(0), hm = Array.from({length: 7}, () => Array(24).fill(0));
+  rows.forEach(r => { const d = new Date(r[0]); h[d.getHours()]++; hm[d.getDay()][d.getHours()]++; });
+  const hmax = Math.max(1, ...h);
+  $('hours').innerHTML = h.map((n, i) => `<div style="height:${(100 * n / hmax).toFixed(1)}%" title="${i}h: ${n} consultas"></div>`).join('');
+  $('hlab').innerHTML = h.map((_, i) => `<span>${i % 3 === 0 ? i : ''}</span>`).join('');
+  const dn = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'], mmax = Math.max(1, ...hm.flat());
+  $('heat').innerHTML = '<div></div>' + [...Array(24).keys()].map(i => `<div style="text-align:center">${i % 6 === 0 ? i : ''}</div>`).join('') +
+    hm.map((row, d) => `<div class="d">${dn[d]}</div>` + row.map((n, i) =>
+      `<div class="c" style="opacity:${n ? (0.12 + 0.88 * n / mmax).toFixed(2) : 0.06}" title="${dn[d]} ${i}h: ${n}"></div>`).join('')).join('');
+
+  // apps, categorias
+  const catOf = {}; rows.forEach(r => catOf[r[4]] = r[5]);
+  bars('apps', count(rows, 4, 15), catOf);
+  bars('cats', count(rows, 5, 10));
+
+  // dispositivos
+  const dm = new Map();
+  rows.forEach(r => { const x = dm.get(r[1]) || {ip: r[2], n: 0, apps: new Map(), last: 0};
+    x.n++; x.last = Math.max(x.last, r[0]); x.apps.set(r[4], (x.apps.get(r[4]) || 0) + 1); dm.set(r[1], x); });
+  const dl = [...dm].sort((a, b) => b[1].n - a[1].n);
+  $('devs').innerHTML = dl.length ? '<table><tr><th>Dispositivo</th><th>IP</th><th>Consultas</th><th>Mais usados</th><th>Visto por último</th></tr>' +
+    dl.map(([name, x]) => `<tr><td>${esc(name)}</td><td class="m">${esc(x.ip)}</td><td>${fmt(x.n)}</td>
+      <td class="m">${esc([...x.apps].sort((a, b) => b[1] - a[1]).slice(0, 3).map(a => a[0]).join(', '))}</td>
+      <td class="m">${new Date(x.last).toLocaleString('pt-BR')}</td></tr>`).join('') + '</table>' : '<div class="empty">Sem dados.</div>';
+
+  // dominios
+  const dc = count(rows, 3, 15);
+  $('doms').innerHTML = dc.length ? '<table><tr><th>Domínio</th><th>App</th><th>Consultas</th></tr>' +
+    dc.map(([d, n]) => { const r = rows.find(x => x[3] === d); return `<tr><td>${esc(d)}</td><td class="m">${esc(r[4])}</td><td>${fmt(n)}</td></tr>`; }).join('') + '</table>' : '<div class="empty">Sem dados.</div>';
+
+  // recentes
+  const rec = rows.slice(-100).reverse();
+  $('recent').innerHTML = rec.length ? '<table><tr><th>Hora</th><th>Dispositivo</th><th>Domínio</th><th>App</th><th>IP de destino</th><th>Via (CNAME)</th><th>ms</th></tr>' +
+    rec.map(r => `<tr><td class="m">${new Date(r[0]).toLocaleTimeString('pt-BR')}</td><td>${esc(r[1])}</td>
+      <td>${esc(r[3])}${r[6] ? ' <span class="tag">auto</span>' : ''}</td><td class="m">${esc(r[4])}</td>
+      <td class="m">${esc(r[10].split(',').slice(0, 2).join(', '))}</td><td class="m">${esc(r[11])}</td><td>${r[9]}</td></tr>`).join('') + '</table>' : '<div class="empty">Sem dados.</div>';
+}
+const H = __HOSTS__;
+// colunas: 0 mac, 1 ip, 2 nome, 3 tipo, 4 fabricante, 5 mac aleatorio, 6 primeiro visto, 7 ultimo visto, 8 consultas DNS
+function renderHosts() {
+  const now = Date.now(), loc = t => new Date(t).toLocaleString('pt-BR');
+  $('hosts').innerHTML = H.length ? '<table><tr><th>Status</th><th>IP</th><th>Nome</th><th>Fabricante</th><th>MAC</th><th>DNS</th><th>Primeiro visto</th><th>Último visto</th></tr>' +
+    H.map(h => { const on = now - h[7] < 20 * 60e3;
+      return `<tr><td><span class="tag${on ? '' : ' bl'}">${on ? 'online' : 'offline'}</span></td><td>${esc(h[1])}</td>
+      <td>${h[2] ? esc(h[2]) : '<span class="sub">sem nome</span>'}</td>
+      <td class="m">${h[4] ? esc(h[4]) : (h[5] ? '<span class="sub">MAC aleatório</span>' : '-')}</td>
+      <td class="m">${esc(h[0])}</td><td>${h[8] ? fmt(h[8]) : '<span style="color:var(--warn)">0</span>'}</td>
+      <td class="m">${loc(h[6])}</td><td class="m">${loc(h[7])}</td></tr>`; }).join('') + '</table>'
+    : '<div class="empty">Rode netscan.py para detectar os aparelhos.</div>';
+}
+const A = __ALERTS__;
+function renderAlerts() {
+  const med = A.filter(a => a.sev === 'media').length;
+  $('alerts').innerHTML = A.length ? `<div class="sub" style="margin-bottom:8px">${med} para atenção · ${A.length - med} informativos</div>` +
+    A.map(a => `<div style="display:grid;grid-template-columns:78px 1fr;gap:10px;padding:8px 0;border-top:1px solid var(--line)">
+      <div><span class="tag${a.sev === 'media' ? ' bl' : ''}">${a.sev === 'media' ? 'atenção' : 'info'}</span></div>
+      <div><b>${esc(a.title)}</b> <span class="sub">· ${esc(a.device)}</span><div class="sub" style="font-size:13px;white-space:normal">${esc(a.detail)}</div></div></div>`).join('')
+    : '<div class="empty">Nenhum alerta nos últimos 7 dias.</div>';
+}
+renderAlerts();
+renderHosts();
+render();
+</script>
+</body>
+</html>
