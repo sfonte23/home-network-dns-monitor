@@ -7,28 +7,17 @@ Mostra presenca (IP, MAC, fabricante, primeiro/ultimo visto), nao o que o aparel
 import json
 import re
 import socket
-import sqlite3
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).parent
-DB = ROOT / "dnslog.db"
-NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW
+import dnslog  # dono do banco: schema (hosts, sightings), migracoes e backfill de MAC
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS hosts (
-    mac        TEXT PRIMARY KEY,
-    ip         TEXT,
-    vendor     TEXT,
-    randomized INTEGER,
-    first_seen TEXT,
-    last_seen  TEXT
-);
-CREATE TABLE IF NOT EXISTS sightings (ts TEXT, mac TEXT, ip TEXT);
-CREATE INDEX IF NOT EXISTS idx_s_ts ON sightings (ts);
-"""
+ROOT = Path(__file__).parent
+OUI = ROOT / "oui.json"
+NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW (so existe no Windows)
 
 
 def local_prefix():
@@ -65,6 +54,11 @@ def own_mac(ip):
 
 
 def main():
+    if sys.platform != "win32":
+        sys.exit("netscan.py: por enquanto so funciona no Windows (usa ping -n, arp -a e PowerShell). "
+                 "Os demais scripts rodam em qualquer sistema.")
+    if not OUI.exists():
+        sys.exit(f"{OUI.name} nao encontrado: rode 'python fetch_oui.py' uma vez antes.")
     my_ip, prefix = local_prefix()
     with ThreadPoolExecutor(64) as ex:
         list(ex.map(ping, [f"{prefix}.{i}" for i in range(1, 255)]))
@@ -73,16 +67,10 @@ def main():
     if mine:
         found[mine] = my_ip
 
-    oui = json.loads((ROOT / "oui.json").read_text(encoding="utf-8"))
+    oui = json.loads(OUI.read_text(encoding="utf-8"))
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    con = sqlite3.connect(DB)
-    con.executescript(SCHEMA)
-    try:  # antes de atualizar os IPs, associa as consultas recentes ao MAC que tinha cada IP ate agora
-        con.execute("""UPDATE dns_queries SET client_mac =
-                       (SELECT mac FROM hosts WHERE hosts.ip = dns_queries.client_ip)
-                       WHERE client_mac IS NULL""")
-    except sqlite3.OperationalError:  # coluna ainda nao existe (dnslog.py ainda nao migrou)
-        pass
+    con = dnslog.connect()
+    dnslog.backfill_macs(con)  # antes de atualizar os IPs: associa consultas pendentes ao MAC que tinha cada IP ate agora
     for mac, ip in found.items():
         randomized = int(bool(int(mac[:2], 16) & 2))  # bit "localmente administrado" = MAC aleatorio
         vendor = None if randomized else oui.get(mac[:8].replace("-", ""), None)

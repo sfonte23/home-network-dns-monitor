@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS device_names (
     kind  TEXT
 );
 
--- inventario da rede (preenchido por netscan.py)
+-- inventario da rede (preenchido por netscan.py): estado atual por MAC e historico de cada varredura
 CREATE TABLE IF NOT EXISTS hosts (
     mac        TEXT PRIMARY KEY,
     ip         TEXT,
@@ -74,6 +74,8 @@ CREATE TABLE IF NOT EXISTS hosts (
     first_seen TEXT,
     last_seen  TEXT
 );
+CREATE TABLE IF NOT EXISTS sightings (ts TEXT, mac TEXT, ip TEXT);
+CREATE INDEX IF NOT EXISTS idx_s_ts ON sightings (ts);
 
 -- dominio (ou sufixo) -> app, categoria e se e trafego automatico (1) ou acesso humano (0)
 CREATE TABLE IF NOT EXISTS services (
