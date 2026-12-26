@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Compilar
+        run: python -m py_compile dnslog.py dashboard.py netscan.py demo.py fetch_oui.py
+      - name: Testes
+        run: python -m unittest discover -s tests -v
+      - name: Demo ponta a ponta
+        run: python demo.py
+      - name: Dashboard gerado
+        run: python -c "import os, sys; n = os.path.getsize('dashboard.html'); print(n, 'bytes'); sys.exit(0 if n > 10000 else 1)"
