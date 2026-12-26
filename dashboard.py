@@ -2,19 +2,28 @@
 """Gera dashboard.html (pagina local, sem enviar nada para fora) a partir do dnslog.db."""
 import json
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).parent
 DB = ROOT / "dnslog.db"
 OUT = ROOT / "dashboard.html"
+EMBED_DAYS = 90  # quanto historico vai para a pagina (o filtro "90 dias" do dashboard e o teto)
+
+
+def embed(obj) -> str:
+    """JSON para dentro de <script>: escapa '<' para que um nome DNS como '</script>' nao feche a tag."""
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+
 
 con = sqlite3.connect(DB)
+since_embed = (datetime.now(timezone.utc) - timedelta(days=EMBED_DAYS)).isoformat(timespec="milliseconds")
 rows = con.execute(
     """SELECT ts, device, client_ip, domain, app, category, background, blocked, qtype,
               elapsed_ms, answer_ips, cname, reason
-       FROM v_queries WHERE qtype IN ('A','AAAA') AND client_ip != '127.0.0.1' ORDER BY ts"""
-).fetchall()
+       FROM v_queries WHERE qtype = 'A' AND client_ip != '127.0.0.1' AND ts >= ? ORDER BY ts""",
+    (since_embed,),
+).fetchall()  # so 'A': o template ignora os outros tipos, embutir AAAA dobrava o tamanho da pagina
 
 data = [
     [int(datetime.fromisoformat(r[0]).timestamp() * 1000), r[1], r[2], r[3], r[4], r[5],
@@ -176,9 +185,9 @@ order = {"media": 0, "info": 1}
 alerts.sort(key=lambda a: (order[a["sev"]], a["device"]))
 
 html = (ROOT / "dashboard.template.html").read_text(encoding="utf-8")
-html = html.replace("__ALERTS__", json.dumps(alerts, ensure_ascii=False, separators=(",", ":")))
-html = html.replace("__HOSTS__", json.dumps(hosts, ensure_ascii=False, separators=(",", ":")))
-html = html.replace("__DATA__", json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+html = html.replace("__ALERTS__", embed(alerts))
+html = html.replace("__HOSTS__", embed(hosts))
+html = html.replace("__DATA__", embed(data))
 html = html.replace("__GENERATED__", datetime.now().strftime("%d/%m/%Y %H:%M"))
 OUT.write_text(html, encoding="utf-8")
 print(f"dashboard.html gerado com {len(data)} consultas.")
